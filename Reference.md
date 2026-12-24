@@ -1,0 +1,46 @@
+The add-on's settings and the field it adds. Set them in `config/aether-email-builder.php`, which `php artisan vendor:publish --tag=aether-email-builder-config` copies to the host.
+
+| Key | Values | Default | Effect |
+| --- | --- | --- | --- |
+| `email_blocks.disabled` | a list of email set handles | `[]` | Each listed set is not registered, so the Email Content field does not offer it. |
+| `campaign_collection` | a collection handle | `campaigns` | The collection whose blueprints are the registered templates. |
+| `templates` | templates by handle, each with `label`, `layout`, `sets` and an optional `profile` | `[]` | Each is registered beside the add-on's `newsletter` template. |
+| `brand.default`, `brand.sites.<handle>` | `logo_url`, `logo_alt`, `parent_name`, `parent_logo_url`, `postal_address` (text or a list of lines), `notices` (paragraphs by template profile) | `[]` | The sending site's header and footer values; a site's entry overrides the defaults. Ignored when the host binds its own `BrandResolver`. |
+| `unsubscribe_placeholder` | text | `[unsubscribe]` | The address of the footer's unsubscribe link, which the sending service replaces with each recipient's link. |
+| `preflight` | array | `subject_max_length` 60, `preheader_max_length` 100, `words_per_image` 50 | The limits the generic preflight rules warn at, each a positive whole number. |
+| `palette.light`, `palette.dark` | colors by token (`background`, `surface`, `text`, `heading`, `link`, `button`, `button_text`, `divider`), each `#rrggbb` | `[]` | Overrides the compiled email's colors in each mode; a text pair below 4.5:1 contrast is refused. |
+| `template_blueprint_directory` | a directory path, or `null` | `null` | Where the templates' blueprints are written; `null` uses `storage/framework/aether-email-builder/blueprints`. |
+
+The page builder's `aether-page-builder.sets.disabled` list also turns off an email set it names, because the page builder's registry applies it to every instance, including the add-on's own.
+
+The email set handles are `email_heading`, `email_text`, `email_button`, `email_image`, `email_divider` and `email_spacer`.
+
+## The Email Content field
+
+The fieldtype `aether_email_content` is a Bard field that offers the registered email sets and no page builder set. A page builder field offers no email set. Its `allowed_sets` option, a list of set handles, narrows it to those sets; a template's blueprint sets it to the template's sets.
+
+## Email templates
+
+The `EmailTemplateRegistry` holds the templates, each with a handle, a label, a layout view, its allowed sets and a preflight profile name. The add-on registers `newsletter`, which allows every email set still on and uses the profile `newsletter`, unless the site registers its own `newsletter`. Each template becomes a blueprint of the campaign collection, with a `title` field and a `Content` field (`email_builder`) offering exactly its sets. A set a template names that is unknown, or turned off by either disabled list, stops the boot with a message naming it. The collection's blueprints come only from the add-on's directory and `resources/blueprints/vendor/collections/<collection>/`, not from `resources/blueprints/collections/<collection>/`.
+
+`php artisan aether-email-builder:templates` prints each template's handle, label, layout view, allowed sets and profile.
+
+On Statamic before 6.45.0, the campaign blueprints load only with the patch `statamic-blueprint-namespace-slash.patch` from `uams-web/patches-statamic-cms` applied.
+
+## Campaign preview
+
+A campaign entry's actions include **Preview email**, which opens `cp/aether-email-builder/campaigns/{id}/preview`: the saved campaign's preflight result, its subject and compiled email in a sandbox frame, and its plain-text part. Only a user who may view the entry can open it, and the campaign collection needs no route. Save a change before previewing it; the page does not show unsaved edits.
+
+## Example
+
+```php
+// config/aether-email-builder.php
+return [
+    'email_blocks' => [
+        'disabled' => ['email_spacer'],
+    ],
+    'templates' => [
+        'memo' => ['label' => 'Memo', 'layout' => 'emails.layouts.memo', 'sets' => ['email_heading', 'email_text']],
+    ],
+];
+```

@@ -1,3 +1,3 @@
-[Home](Home) | [Walkthrough](Walkthrough) | [Troubleshooting](Troubleshooting) | [Reference](Reference) | [Dispatchers](Dispatchers) | [Project](Project) | [README](https://github.com/UAMS-Web/aether-email-builder#readme) | [Repository](https://github.com/UAMS-Web/aether-email-builder)
+[Home](Home) | [Walkthrough](Walkthrough) | [Email sets](Email-sets) | [Email templates](Email-templates) | [Merge tags](Merge-tags) | [Preflight](Preflight) | [Troubleshooting](Troubleshooting) | [Reference](Reference) | [Dispatchers](Dispatchers) | [Project](Project) | [README](https://github.com/UAMS-Web/aether-email-builder#readme) | [Repository](https://github.com/UAMS-Web/aether-email-builder)
 
-Written against v0.1.0. Edit these pages in [`docs/wiki/`](https://github.com/UAMS-Web/aether-email-builder/tree/main/docs/wiki) through a pull request; edits made in the wiki are overwritten by the next publish.
+Written against v0.2.0. Edit these pages in [`docs/wiki/`](https://github.com/UAMS-Web/aether-email-builder/tree/main/docs/wiki) through a pull request; edits made in the wiki are overwritten by the next publish.

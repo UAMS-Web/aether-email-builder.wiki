@@ -5,6 +5,13 @@
 *   [Installation (README)](https://github.com/UAMS-Web/aether-email-builder#installation)
 *   [Walkthrough](Walkthrough)
 
+**Guides**
+
+*   [Email sets](Email-sets)
+*   [Email templates](Email-templates)
+*   [Merge tags](Merge-tags)
+*   [Preflight](Preflight)
+
 **Troubleshooting**
 
 *   [Troubleshooting](Troubleshooting)

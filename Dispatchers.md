@@ -1,16 +1,16 @@
 A dispatcher hands a checked, compiled campaign to a sending service. This page is the contract every dispatcher keeps, so a host or a later release can add a service without changing the add-on, and the order in which the add-on's gate runs before any dispatcher is called.
 
-The contract was decided on [#14](https://github.com/UAMS-Web/aether-email-builder/issues/14). The add-on ships two dispatchers, neither released yet: the Sendy dispatcher ([#18](https://github.com/UAMS-Web/aether-email-builder/issues/18)) and the Laravel mailer dispatcher ([#21](https://github.com/UAMS-Web/aether-email-builder/issues/21)). The `CampaignDispatcher` interface arrives with the first of them. Until then nothing sends, and a campaign leaves the add-on only through its preview.
+The contract was decided on [#14](https://github.com/UAMS-Web/aether-email-builder/issues/14). The add-on ships two dispatchers, neither released yet: the Sendy dispatcher ([#18](https://github.com/UAMS-Web/aether-email-builder/issues/18)) and the Laravel mailer dispatcher ([#21](https://github.com/UAMS-Web/aether-email-builder/issues/21)). The `CampaignDispatcher` interface, the Sendy, mailer and log dispatchers, the approval step and the send action exist. Every send that goes out has a public [archive page](https://github.com/UAMS-Web/aether-email-builder#archive), one-off sends included ([#20](https://github.com/UAMS-Web/aether-email-builder/issues/20)).
 
 ## The flow
 
 A campaign reaches a dispatcher only through these steps, in this order. The gate belongs to the add-on, not to the dispatcher, so a dispatcher added later cannot skip it.
 
 1.  **Preflight.** `CampaignPreflight` checks the saved campaign: the generic rules and every rule pack the host has added. Any blocker stops the send, and the person sees each one with its rule and authority, as on the preview page.
-2.  **Approval.** Someone other than the campaign's author approves it ([#18](https://github.com/UAMS-Web/aether-email-builder/issues/18)).
-3.  **Freezing.** The compiled subject, preheader, HTML and plain-text parts are written to a send record. A later edit to the campaign cannot change what was sent.
-4.  **Dispatch.** The chosen dispatcher receives the send record and hands it to its service.
-5.  **Recording.** The add-on records the dispatcher's result, or its failure, on the send record.
+2.  **Approval.** Someone who has never saved the campaign approves it, as it stands, once its sending fields are complete. The approval covers exactly what a send would freeze: the compiled message, the Sendy list IDs or a one-off's pasted addresses, the sender's name and addresses, the send time, the tracking and the title. Any later change to them, in the campaign, the list registry or the config, voids it.
+3.  **Freezing.** Sending writes the compiled subject, preheader, HTML and plain-text parts, the lists or a one-off's addresses, the sender, the send time and the tracking to a send record, and uses the approval up, so another send needs another approval. A later edit to the campaign cannot change what was sent.
+4.  **Dispatch.** A queued job hands the send record to the chosen dispatcher. It runs once and is never retried: a send the service may have taken is checked in the service, not tried again.
+5.  **Recording.** The add-on records the dispatcher's result, or its failure, on the send record. A send whose job died before the answer stays marked as possibly sent. Once a one-off send has an outcome, whatever it is, its addresses are reduced to their count and hash, and the campaign's pasted addresses are removed when they are the ones that were sent.
 
 ## What a dispatcher receives
 
@@ -26,7 +26,7 @@ The frozen send record, and nothing else. A dispatcher never reads the campaign 
 
 ## What a dispatcher must do
 
-*   **Send the message unchanged.** The only change allowed is replacing the unsubscribe placeholder (`aether-email-builder.unsubscribe_placeholder`, `[unsubscribe]` by default) with the recipient's own unsubscribe link, when the service does not do that itself. Sendy does; the mailer dispatcher writes its own link.
+*   **Send the message unchanged.** Two changes are allowed. The dispatcher fills the merge tag placeholders once per recipient with `MergeTagRegistry::fill()`, which gives a tag's fallback for a missing value and leaves no placeholder; a dispatcher whose service holds the recipients, as Sendy does, instead hands each per-recipient tag to the service's own personalization, with the tag's fallback, and fills each other tag once (below). It also replaces the unsubscribe placeholder (`aether-email-builder.unsubscribe_placeholder`, `[unsubscribe]` by default) with the recipient's own unsubscribe link, when the service does not do that itself. Sendy does; the mailer dispatcher writes its own link.
 *   **Carry the unsubscribe headers.** Every message has `List-Unsubscribe` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058).
 *   **Keep no subscriber.** A dispatcher stores no recipient address. The sending service, or the host's mail system, keeps the subscribers.
 
@@ -35,9 +35,10 @@ The frozen send record, and nothing else. A dispatcher never reads the campaign 
 A result naming:
 
 *   the service;
-*   the service's reference for the send, such as Sendy's campaign identifier or the mailer's message identifier;
+*   the service's reference for the send, such as Sendy's campaign title or the mailer's `mailer:<record>`;
 *   the state the service reported: sent, scheduled or queued;
-*   the number of recipients, when the service reports it.
+*   the number of recipients, when the service reports it;
+*   the number of recipients the service refused one by one, such as a mailbox that does not exist.
 
 The add-on writes the result to the send record. A send counts as sent only once a dispatcher has returned a result.
 
@@ -50,6 +51,55 @@ It says which of two cases happened, because the person's next step differs:
 *   **Refused.** The service rejected the send, for example for a bad list identifier or a sender it does not accept. Nothing went out, so the send can be fixed and tried again.
 *   **Uncertain.** The service may have accepted the send but did not confirm it, for example after a timeout. The person checks the service before trying again, so no recipient gets the campaign twice.
 
+## Lists, senders and the campaign's sending fields
+
+**The list registry.** Each list a campaign can go to is an entry in the `list_collection` collection (`campaign_lists` by default), which the site creates and the add-on serves the blueprint for: the list's name, its ID in Sendy, and its last complaint rate, the share of the last send's recipients who reported it as spam. The entry's site is the site that owns the list. The registry records the list, never its members: subscribers stay in Sendy, and neither the registry nor a campaign has an address field. Sendy's API cannot create a list or report a complaint rate, so a list is made in Sendy and registered here by its ID, and the rate is entered after each send.
+
+**Senders.** The `sending.senders` config lists the approved senders by handle, each a from name, a from address and a reply-to address. A campaign picks one; no free-form from address is offered.
+
+**A campaign's Sending tab.** Whom it goes to: its lists, picked from the registry, or **Pasted addresses** for a one-off; its sender, and whether replies go to the campaign's author instead of the sender's reply address (the email stays from the sender); a send time, or none to send once approved; and its open and click tracking, aggregate-only by default, where per-recipient tracking needs a written reason. The editor asks for the reason, and approving or sending refuses per-recipient tracking without one, however the campaign was saved.
+
+## Approving and sending
+
+Three entry actions on a campaign carry the flow, each behind its own permission in the role editor's Email Builder group (a super user has all three):
+
+| Action | Permission | What it does |
+| --- | --- | --- |
+| **Approve campaign** | **Approve campaigns** (`approve campaigns`) | Approves the campaign as it stands. Refused to anyone who has saved it, while its sending fields are incomplete, and while it has a preflight blocker. |
+| **Reject campaign** | **Approve campaigns** | Rejects it with a reason. Refused to anyone who has saved it. |
+| **Recipients** | Editing the campaign | On a one-off campaign only: keeps the pasted addresses (one per line or separated by commas or semicolons, each an address or `Name <address>`), replacing any before; an empty paste removes them. They are kept apart from the campaign, so they never reach its files, and pasting counts as editing it, so the person who pastes cannot approve it. |
+| **Send campaign** | **Send campaigns** (`send campaigns`) | Freezes it and queues its dispatch. A scheduled one-off waits in the queue until its time. |
+
+The send dialog lists each reason the campaign cannot go yet: no approval or a voided one, a missing or unpublished list, a list of another site, a list with no Sendy list ID, no approved sender, a one-off with no pasted addresses or with lists still named, replies to an author with no email address, a send time that has passed or cannot be read, and each preflight blocker with its rule and authority. Running it then is refused with the same reasons. Two sends of one campaign at once cannot both use its approval. The add-on records every user who saves a campaign; none of them can approve or reject it.
+
+Approvals and send records are JSON files on the filesystem disk the `sending.disk` config names (`local` by default), under `aether-email-builder/`. A send record holds the message, the Sendy list IDs or a one-off's addresses, the sender and what became of the send: `frozen`, `dispatching`, `sent`, `scheduled`, `queued`, `refused`, `uncertain`, `not_queued` (the queue refused the job, nothing was sent, and the approval stands) or `not_dispatched`. A list send's record holds no recipient address. A one-off's pasted addresses are kept under `recipients/` until its send, and its record holds them only until the send has an outcome; then only their count and hash remain. The outcome of a sent one-off also counts the recipients dropped by suppression and those the mail server refused.
+
+## The dispatchers the add-on ships
+
+The `sending.dispatcher` config chooses one ([Reference](Reference)); a host that binds its own `CampaignDispatcher` overrides it.
+
+**Sendy** (`SendyDispatcher`) creates the campaign through Sendy's `/api/campaigns/create.php` on the installation the `signup` config names, and sends it at once or schedules it.
+
+*   **Audience.** The record's Sendy list IDs, as `list_ids`.
+*   **Tracking.** Aggregate-only sends Sendy's anonymous open and click tracking (`2`); per-recipient sends `1`.
+*   **Schedule.** The time is given in `sending.sendy_timezone`, in Sendy's format (`January 4, 2027 9:05am`). Sendy schedules only on five-minute marks, so any other time is refused before Sendy is asked.
+*   **Merge tags.** Sendy holds the subscribers, so the app never sees a recipient's values. A tag mapped in `sending.sendy_merge_fields` becomes Sendy's tag for that field with the tag's fallback, such as `[FirstName,fallback=there]`. Any other tag is the same for every recipient, such as `{{ site_name }}`, and is filled once from the values frozen with the send, or gets its fallback. No `%%merge:` placeholder reaches Sendy.
+*   **Unsubscribe.** Sendy writes each recipient's link into `[unsubscribe]` and adds the unsubscribe headers itself; its API sets no header, so the add-on cannot add or test them.
+*   **Reference.** Sendy's answer names no campaign ID, so the dispatcher titles the campaign `<title> [send <record>]`, and that title is the reference by which the campaign is found in Sendy.
+*   **Failures.** Sendy's documented refusals, an HTTP 4xx and a campaign only drafted are refused. An answer that may follow a created campaign (`Unable to create and send campaign`, `Unable to schedule campaign`, `Unable to calculate totals`), an unknown or empty answer, an HTTP 5xx and no answer at all are uncertain.
+
+**Mailer** (`MailerDispatcher`) sends a one-off send through the site's own Laravel mailer: one message to each recipient the record names. With `sending.dispatcher` set to `sendy`, the add-on hands a one-off send to it and a list send to Sendy (`RoutingDispatcher`).
+
+*   **Audience.** The record's own recipients, each an address with an optional name. A record holds lists or recipients, never both; the mailer refuses a send to lists, and Sendy refuses a one-off send. `Recipient::parse()` reads a pasted list: one entry per line, or separated by semicolons or by commas, each an address or `Name <address>`, where the name may be `Last, First` as an address book copies it. It drops a repeated address (case ignored) and refuses the paste, naming each entry that is not an address.
+*   **Suppression.** Before anything is built, each recipient who has followed a one-off unsubscribe link from the campaign's site is dropped, and the rest are checked in Sendy against every registered list of that site, several at a time; one unsubscribed, bounced or complained on any of them is dropped (`SendySuppression`). Both are counted in the outcome. A soft bounce, or an address on none of the lists that never unsubscribed, stays. If Sendy cannot answer for any of them, the send is refused and nobody is sent to; if every recipient is dropped, it is refused too. A host may bind its own `Suppression`.
+*   **Sender.** From is the approved sender, and Reply-To its reply address, or the campaign's author when the campaign asks for that.
+*   **Merge tags.** Each message is filled for its recipient: `first_name` from the recipient's name (the word after the comma in `Last, First`), every other tag from the values frozen with the send. A message that uses a tag no longer registered is refused before anything is sent.
+*   **Unsubscribe.** Each message carries the recipient's own link in place of `[unsubscribe]`, in both parts, and the `List-Unsubscribe` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` headers, which the add-on's unsubscribe route answers. A one-off has no list of its own, so its link records that the address wants no more one-off sends from the site, then unsubscribes it from every registered list the site has when the link is followed (`SiteUnsubscribeLinks`). The record is a file under `opt-outs/<site>/` named by the SHA-256 of the lowercased address, so it holds no address; it is kept for good. A host may bind its own `UnsubscribeLinks`.
+*   **Tracking.** None: the mailer tracks nothing.
+*   **Failures.** A recipient the mail server refuses by name is skipped and counted; if it refused every one, the send is refused. Any other mailer failure, including a timeout on the first message, stops the send as uncertain, since the message in flight may have been taken; it says how many messages went, and the mail server's text is kept with each address replaced by `[address]`.
+
+**Log** (`LogDispatcher`) writes each send to the log, by its record, title, list count, schedule and tracking, and sends nothing. It is for tests and for a site with no sending service yet.
+
 ## Adding a service
 
 A host or a later release adds a service by writing a class that implements `CampaignDispatcher` to this contract and registering it with the add-on. It does not change the compiler, the preflight gate or the approval step. The add-on ships and tests only the two dispatchers above. Mailchimp, Constant Contact and an export of the compiled files were considered and not shipped; `docs/DECISIONS.md` records why.
@@ -57,4 +107,4 @@ A host or a later release adds a service by writing a class that implements `Cam
 ## Reference
 
 *   [Reference](Reference): the settings the compiled message and the preflight rules use.
-*   [README: Preflight](https://github.com/UAMS-Web/aether-email-builder#preflight): the rules the gate runs.
+*   [Preflight](Preflight): the rules the gate runs.

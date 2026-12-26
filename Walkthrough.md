@@ -1,4 +1,4 @@
-By the end of this page you will have a campaign built from email blocks, compiled with your site's header and footer, checked by the preflight rules and shown on its preview page. Nothing is sent: the add-on does not send yet.
+By the end of this page you will have a campaign built from email blocks, compiled with your site's header and footer, checked by the preflight rules, shown on its preview page, and mailed to your own inbox as a test. Nothing goes to a list: the add-on does not send to one yet.
 
 It assumes the add-on is installed (see [Installation (README)](https://github.com/UAMS-Web/aether-email-builder#installation)) in a Statamic 6.43.2 or later site where you can sign in to the Control Panel as a super user.
 
@@ -46,12 +46,23 @@ Open the entry's actions menu and choose **Preview email**. The preview page sho
 
 *   **Preflight**: every blocker and warning, each with its rule and the authority it enforces. A blocker would stop the campaign being sent.
 *   **Email**: the subject and the compiled email, with your logo in the header and your address and an unsubscribe link in the footer.
-*   **Plain text**: the plain-text part, made from the same blocks.
+
+Since v0.2.0, the toolbar above the email switches to the plain-text part made from the same blocks, narrows the email to a phone's width, shows it in dark mode, and downloads the HTML and the text as files for anyone reviewing the campaign outside the Control Panel. A downloaded file is marked as a preview and its unsubscribe link points at a sample address, so it cannot be sent as it is.
 
 Fix what the preflight lists, save, and preview again. The preview always shows the campaign as last saved.
+
+## 5. Send yourself a test
+
+Since v0.2.0. Choose **Send test email** from the entry's actions menu. The form is filled with your own address; add up to four more, separated by commas, spaces or new lines, and choose **Send test**.
+
+Each address gets its own message through the site's mailer, with `[Test] ` before the subject and a banner above the campaign, so it cannot be mistaken for a real send. Its unsubscribe link points at a sample address. A user other than a super user needs the **Send campaign test emails** permission to see the action.
+
+## After the send
+
+Every sent campaign has a public page at `<your site>/email-archive/<campaign id>`, which the email's **View this email in your browser** link opens. It shows the email as it was sent, and is public for a one-off send too. The [README](https://github.com/UAMS-Web/aether-email-builder#archive) says how to put it inside your site's layout or turn it off.
 
 ## Go further
 
 *   [Reference](Reference): the palette, preflight limits, extra templates and the other settings.
-*   [README: Preflight](https://github.com/UAMS-Web/aether-email-builder#preflight): the rules, and how a host adds its own.
+*   [Preflight](Preflight): the rules, and how a host adds its own.
 *   [Dispatchers](Dispatchers): how a checked campaign will be handed to a sending service.
